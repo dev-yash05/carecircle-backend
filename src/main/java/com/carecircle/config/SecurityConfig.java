@@ -4,6 +4,7 @@ import com.carecircle.security.CareCircleOAuth2UserService;
 import com.carecircle.security.JwtAuthFilter;
 import com.carecircle.security.OAuth2SuccessHandler;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -17,17 +18,21 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity   // Enables @PreAuthorize on controllers
+@EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
     private final CareCircleOAuth2UserService oAuth2UserService;
     private final OAuth2SuccessHandler        oAuth2SuccessHandler;
     private final JwtAuthFilter               jwtAuthFilter;
+
+    @Value("${app.cors.allowed-origins:http://localhost:3000}")
+    private String allowedOrigins;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -38,8 +43,6 @@ public class SecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
                 .authorizeHttpRequests(auth -> auth
-
-                        // ── Completely public (no token needed) ──────────────
                         .requestMatchers(
                                 "/actuator/health",
                                 "/actuator/info",
@@ -50,12 +53,8 @@ public class SecurityConfig {
                                 "/v3/api-docs/**"
                         ).permitAll()
 
-                        // ── SUPER_ADMIN only — locked down at URL level ──────
-                        // @PreAuthorize("hasRole('SUPER_ADMIN')") on the controller
-                        // is a second line of defence.
                         .requestMatchers("/api/v1/superadmin/**").hasRole("SUPER_ADMIN")
 
-                        // ── Member management — Admin or SUPER_ADMIN ─────────
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/organizations/*/members").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE,
@@ -63,7 +62,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/organizations/*/members").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
-                        // ── Everything else — any authenticated user ─────────
                         .anyRequest().authenticated()
                 )
 
@@ -80,8 +78,13 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:3000"));
+        config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);

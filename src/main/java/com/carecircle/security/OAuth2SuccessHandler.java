@@ -1,14 +1,16 @@
 package com.carecircle.security;
 
-import com.carecircle.domain.user.RefreshToken;
-import com.carecircle.domain.user.User;
 import com.carecircle.config.JwtProperties;
+import com.carecircle.domain.user.RefreshToken;
 import com.carecircle.domain.user.RefreshTokenRepository;
-import jakarta.servlet.http.Cookie;
+import com.carecircle.domain.user.User;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
@@ -31,6 +33,15 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     private final JwtProperties jwtProperties;
     private final RefreshTokenRepository refreshTokenRepository;
 
+    @Value("${app.frontend-url:http://localhost:3000}")
+    private String frontendUrl;
+
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String cookieSameSite;
+
     @Override
     @Transactional
     public void onAuthenticationSuccess(HttpServletRequest request,
@@ -40,23 +51,16 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         CareCircleOAuth2User oAuth2User = (CareCircleOAuth2User) authentication.getPrincipal();
         User user = oAuth2User.getUser();
 
-        // 🧠 SUPER_ADMIN has no organization — pass null orgId.
-        // JwtService.generateAccessToken() accepts nullable orgId.
         UUID orgId = (user.getOrganization() != null)
                 ? user.getOrganization().getId()
                 : null;
 
-        // 1. Generate tokens
         String accessToken  = jwtService.generateAccessToken(user.getId(), user.getEmail(), user.getRole().name(), orgId);
         String refreshToken = jwtService.generateRefreshToken(user.getId());
+        String tokenHash    = hashToken(refreshToken);
 
-        // 2. Hash refresh token before storing (never store raw token)
-        String tokenHash = hashToken(refreshToken);
-
-        // 3. Revoke all existing refresh tokens for this user (one session at a time)
         refreshTokenRepository.revokeAllByUserId(user.getId());
 
-        // 4. Persist new refresh token hash
         RefreshToken savedToken = RefreshToken.builder()
                 .user(user)
                 .tokenHash(tokenHash)
@@ -65,28 +69,33 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
                 .build();
         refreshTokenRepository.save(savedToken);
 
-        // 5. Set access token as HttpOnly cookie
-        Cookie accessCookie = new Cookie("access_token", accessToken);
-        accessCookie.setHttpOnly(true);
-        accessCookie.setSecure(false);   // ← Set true in production (HTTPS)
-        accessCookie.setPath("/");
-        accessCookie.setMaxAge((int) (jwtProperties.getExpiryMs() / 1000));
-        response.addCookie(accessCookie);
+        ResponseCookie accessCookie = ResponseCookie.from("access_token", accessToken)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path("/")
+                .maxAge(jwtProperties.getExpiryMs() / 1000)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
 
-        // 6. Set refresh token as HttpOnly cookie (scoped to refresh endpoint only)
-        Cookie refreshCookie = new Cookie("refresh_token", refreshToken);
-        refreshCookie.setHttpOnly(true);
-        refreshCookie.setSecure(false);  // ← Set true in production
-        refreshCookie.setPath("/api/v1/auth/refresh");
-        refreshCookie.setMaxAge((int) (jwtProperties.getRefreshExpiryMs() / 1000));
-        response.addCookie(refreshCookie);
+        ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", refreshToken)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path("/api/v1/auth/refresh")
+                .maxAge(jwtProperties.getRefreshExpiryMs() / 1000)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
 
         log.info("Login success — user: {}, role: {}", user.getEmail(), user.getRole());
 
-        // 7. Redirect to the correct frontend page based on role
+        String baseUrl = frontendUrl.endsWith("/")
+                ? frontendUrl.substring(0, frontendUrl.length() - 1)
+                : frontendUrl;
+
         String redirectUrl = switch (user.getRole()) {
-            case SUPER_ADMIN -> "http://localhost:3000/superadmin";
-            default          -> "http://localhost:3000/dashboard";
+            case SUPER_ADMIN -> baseUrl + "/superadmin";
+            default          -> baseUrl + "/dashboard";
         };
 
         getRedirectStrategy().sendRedirect(request, response, redirectUrl);

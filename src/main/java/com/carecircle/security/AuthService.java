@@ -4,11 +4,13 @@ import com.carecircle.config.JwtProperties;
 import com.carecircle.domain.user.RefreshToken;
 import com.carecircle.domain.user.RefreshTokenRepository;
 import com.carecircle.domain.user.User;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +31,12 @@ public class AuthService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
 
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String cookieSameSite;
+
     @Transactional
     public void refresh(String rawRefreshToken, HttpServletResponse response) {
         String tokenHash = hashToken(rawRefreshToken);
@@ -46,7 +54,6 @@ public class AuthService {
         User user = storedToken.getUser();
         refreshTokenRepository.revokeAllByUserId(user.getId());
 
-        // 🧠 SUPER_ADMIN has no org — pass null, JwtService handles it.
         UUID orgId = (user.getOrganization() != null)
                 ? user.getOrganization().getId()
                 : null;
@@ -82,29 +89,36 @@ public class AuthService {
     }
 
     private void setAccessTokenCookie(HttpServletResponse response, String token) {
-        Cookie c = new Cookie("access_token", token);
-        c.setHttpOnly(true);
-        c.setSecure(false);   // ← true in production
-        c.setPath("/");
-        c.setMaxAge((int) (jwtProperties.getExpiryMs() / 1000));
-        response.addCookie(c);
+        ResponseCookie c = ResponseCookie.from("access_token", token)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path("/")
+                .maxAge(jwtProperties.getExpiryMs() / 1000)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
     }
 
     private void setRefreshTokenCookie(HttpServletResponse response, String token) {
-        Cookie c = new Cookie("refresh_token", token);
-        c.setHttpOnly(true);
-        c.setSecure(false);   // ← true in production
-        c.setPath("/api/v1/auth/refresh");
-        c.setMaxAge((int) (jwtProperties.getRefreshExpiryMs() / 1000));
-        response.addCookie(c);
+        ResponseCookie c = ResponseCookie.from("refresh_token", token)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path("/api/v1/auth/refresh")
+                .maxAge(jwtProperties.getRefreshExpiryMs() / 1000)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
     }
 
     private void clearCookie(HttpServletResponse response, String name, String path) {
-        Cookie c = new Cookie(name, "");
-        c.setHttpOnly(true);
-        c.setPath(path);
-        c.setMaxAge(0);
-        response.addCookie(c);
+        ResponseCookie c = ResponseCookie.from(name, "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path(path)
+                .maxAge(0)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
     }
 
     private String hashToken(String token) {

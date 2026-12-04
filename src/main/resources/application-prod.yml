@@ -63,3 +63,4 @@ app:
   cookie:
     secure: true
     same-site: None
+    domain: ${COOKIE_DOMAIN:}

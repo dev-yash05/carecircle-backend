@@ -42,6 +42,9 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     @Value("${app.cookie.same-site:Lax}")
     private String cookieSameSite;
 
+    @Value("${app.cookie.domain:}")
+    private String cookieDomain;
+
     @Override
     @Transactional
     public void onAuthenticationSuccess(HttpServletRequest request,
@@ -69,23 +72,27 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
                 .build();
         refreshTokenRepository.save(savedToken);
 
-        ResponseCookie accessCookie = ResponseCookie.from("access_token", accessToken)
+        ResponseCookie.ResponseCookieBuilder accessBuilder = ResponseCookie.from("access_token", accessToken)
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite(cookieSameSite)
                 .path("/")
-                .maxAge(jwtProperties.getExpiryMs() / 1000)
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
+                .maxAge(jwtProperties.getExpiryMs() / 1000);
+        if (cookieDomain != null && !cookieDomain.isBlank()) {
+            accessBuilder.domain(cookieDomain);
+        }
+        response.addHeader(HttpHeaders.SET_COOKIE, accessBuilder.build().toString());
 
-        ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", refreshToken)
+        ResponseCookie.ResponseCookieBuilder refreshBuilder = ResponseCookie.from("refresh_token", refreshToken)
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite(cookieSameSite)
                 .path("/api/v1/auth/refresh")
-                .maxAge(jwtProperties.getRefreshExpiryMs() / 1000)
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+                .maxAge(jwtProperties.getRefreshExpiryMs() / 1000);
+        if (cookieDomain != null && !cookieDomain.isBlank()) {
+            refreshBuilder.domain(cookieDomain);
+        }
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshBuilder.build().toString());
 
         log.info("Login success — user: {}, role: {}", user.getEmail(), user.getRole());
 

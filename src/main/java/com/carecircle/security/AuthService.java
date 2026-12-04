@@ -37,6 +37,9 @@ public class AuthService {
     @Value("${app.cookie.same-site:Lax}")
     private String cookieSameSite;
 
+    @Value("${app.cookie.domain:}")
+    private String cookieDomain;
+
     @Transactional
     public void refresh(String rawRefreshToken, HttpServletResponse response) {
         String tokenHash = hashToken(rawRefreshToken);
@@ -89,36 +92,42 @@ public class AuthService {
     }
 
     private void setAccessTokenCookie(HttpServletResponse response, String token) {
-        ResponseCookie c = ResponseCookie.from("access_token", token)
+        ResponseCookie.ResponseCookieBuilder c = ResponseCookie.from("access_token", token)
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite(cookieSameSite)
                 .path("/")
-                .maxAge(jwtProperties.getExpiryMs() / 1000)
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
+                .maxAge(jwtProperties.getExpiryMs() / 1000);
+        if (cookieDomain != null && !cookieDomain.isBlank()) {
+            c.domain(cookieDomain);
+        }
+        response.addHeader(HttpHeaders.SET_COOKIE, c.build().toString());
     }
 
     private void setRefreshTokenCookie(HttpServletResponse response, String token) {
-        ResponseCookie c = ResponseCookie.from("refresh_token", token)
+        ResponseCookie.ResponseCookieBuilder c = ResponseCookie.from("refresh_token", token)
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite(cookieSameSite)
                 .path("/api/v1/auth/refresh")
-                .maxAge(jwtProperties.getRefreshExpiryMs() / 1000)
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
+                .maxAge(jwtProperties.getRefreshExpiryMs() / 1000);
+        if (cookieDomain != null && !cookieDomain.isBlank()) {
+            c.domain(cookieDomain);
+        }
+        response.addHeader(HttpHeaders.SET_COOKIE, c.build().toString());
     }
 
     private void clearCookie(HttpServletResponse response, String name, String path) {
-        ResponseCookie c = ResponseCookie.from(name, "")
+        ResponseCookie.ResponseCookieBuilder c = ResponseCookie.from(name, "")
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite(cookieSameSite)
                 .path(path)
-                .maxAge(0)
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
+                .maxAge(0);
+        if (cookieDomain != null && !cookieDomain.isBlank()) {
+            c.domain(cookieDomain);
+        }
+        response.addHeader(HttpHeaders.SET_COOKIE, c.build().toString());
     }
 
     private String hashToken(String token) {

@@ -36,10 +36,13 @@ spring:
     # Opening a new DB connection takes ~100ms. A pool keeps connections
     # open and reuses them. Without this, your app crawls under load.
     hikari:
-      maximum-pool-size: 5     # Max simultaneous DB connections
-      minimum-idle: 1           # Keep 2 connections warm even when idle
-      connection-timeout: 30000 # Throw error if no connection in 30s
-      idle-timeout: 600000      # Close idle connections after 10 min
+      maximum-pool-size: 20       # Scale up from 5 to prevent starvation
+      minimum-idle: 5             # Match or keep close to max-pool-size for stability
+      connection-timeout: 30000   # 30 seconds
+      idle-timeout: 600000        # 10 minutes
+      max-lifetime: 1200000       # 20 minutes (Forces eviction before DB drops it)
+      keepalive-time: 60000       # Checks connection health every 1 minute
+
 
   # ---------------------------------------------------------------------------
   # JPA / HIBERNATE
@@ -148,7 +151,7 @@ server:
     enabled: true
     mime-types: application/json,application/xml,text/plain
     min-response-size: 1024     # Only compress responses > 1KB
-
+  address: 0.0.0.0
 # =============================================================================
 # ACTUATOR — Health Checks & Metrics (for Prometheus/Grafana)
 # =============================================================================

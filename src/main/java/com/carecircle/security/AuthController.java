@@ -38,9 +38,14 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<Map<String, String>> logout(
             @CookieValue(name = "refresh_token", required = false) String refreshToken,
+            @AuthenticationPrincipal com.carecircle.domain.user.User currentUser,
             HttpServletResponse response
     ) {
-        authService.logout(refreshToken != null ? refreshToken : "", response);
+        authService.logout(
+                refreshToken != null ? refreshToken : "",
+                currentUser != null ? currentUser.getId() : null,
+                response
+        );
         return ResponseEntity.ok(Map.of("status", "ok", "message", "Logged out successfully"));
     }
 

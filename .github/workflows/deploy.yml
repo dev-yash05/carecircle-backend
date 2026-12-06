@@ -1,0 +1,44 @@
+name: Deploy CareCircle Backend to EC2
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure SSH key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Pull latest code and rebuild Docker Compose
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+            set -e
+            cd ~/projects/carecircle-backend
+
+            echo "=== Syncing main branch ==="
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "=== Rebuilding and restarting containers ==="
+            docker compose up -d --build
+
+            echo "=== Waiting for Spring Boot health check ==="
+            for i in $(seq 1 20); do
+              if curl -fsS http://localhost:8080/actuator/health > /dev/null; then
+                echo "CareCircle backend is UP and healthy."
+                docker image prune -f
+                exit 0
+              fi
+              sleep 3
+            done
+
+            echo "Health check failed. Recent logs:"
+            docker compose logs --tail=40 app
+            exit 1
+          EOF

@@ -87,7 +87,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite(cookieSameSite)
-                .path("/api/v1/auth/refresh")
+                .path("/api/v1/auth")
                 .maxAge(jwtProperties.getRefreshExpiryMs() / 1000);
         if (cookieDomain != null && !cookieDomain.isBlank()) {
             refreshBuilder.domain(cookieDomain);

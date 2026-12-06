@@ -80,14 +80,22 @@ public class AuthService {
     }
 
     @Transactional
-    public void logout(String rawRefreshToken, HttpServletResponse response) {
-        if (!rawRefreshToken.isBlank()) {
+    public void logout(String rawRefreshToken, UUID currentUserId, HttpServletResponse response) {
+        boolean revoked = false;
+        if (rawRefreshToken != null && !rawRefreshToken.isBlank()) {
             String tokenHash = hashToken(rawRefreshToken);
-            refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(token ->
-                    refreshTokenRepository.revokeAllByUserId(token.getUser().getId())
-            );
+            var tokenOpt = refreshTokenRepository.findByTokenHash(tokenHash);
+            if (tokenOpt.isPresent()) {
+                refreshTokenRepository.revokeAllByUserId(tokenOpt.get().getUser().getId());
+                revoked = true;
+            }
+        }
+        if (!revoked && currentUserId != null) {
+            refreshTokenRepository.revokeAllByUserId(currentUserId);
         }
         clearCookie(response, "access_token",  "/");
+        clearCookie(response, "refresh_token", "/api/v1/auth");
+        // Also clear legacy cookie path from earlier sessions
         clearCookie(response, "refresh_token", "/api/v1/auth/refresh");
     }
 
@@ -109,7 +117,7 @@ public class AuthService {
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite(cookieSameSite)
-                .path("/api/v1/auth/refresh")
+                .path("/api/v1/auth")
                 .maxAge(jwtProperties.getRefreshExpiryMs() / 1000);
         if (cookieDomain != null && !cookieDomain.isBlank()) {
             c.domain(cookieDomain);

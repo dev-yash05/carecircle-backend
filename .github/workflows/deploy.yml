@@ -17,7 +17,7 @@ jobs:
 
       - name: Pull latest code and rebuild Docker Compose
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+          ssh -T -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
             set -e
             cd ~/projects/carecircle-backend
 
@@ -29,16 +29,21 @@ jobs:
             docker compose up -d --build
 
             echo "=== Waiting for Spring Boot health check ==="
+            HEALTHY=false
             for i in $(seq 1 20); do
-              if curl -fsS http://localhost:8080/actuator/health > /dev/null; then
-                echo "CareCircle backend is UP and healthy."
-                docker image prune -f
-                exit 0
+              if curl -fs http://localhost:8080/actuator/health > /dev/null 2>&1; then
+                HEALTHY=true
+                break
               fi
               sleep 3
             done
 
-            echo "Health check failed. Recent logs:"
-            docker compose logs --tail=40 app
-            exit 1
+            if [ "$HEALTHY" = "true" ]; then
+              echo "CareCircle backend is UP and healthy."
+              docker image prune -f
+            else
+              echo "Health check failed. Recent logs:"
+              docker compose logs --tail=40 app
+              exit 1
+            fi
           EOF

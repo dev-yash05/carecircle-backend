@@ -63,6 +63,16 @@ public interface DoseEventRepository extends JpaRepository<DoseEvent, UUID> {
     // EXISTING queries (unchanged from Sprint 4)
     // -------------------------------------------------------------------------
 
+    @EntityGraph(attributePaths = {"schedule", "patient", "actionedBy"})
+    @Query("SELECT d FROM DoseEvent d WHERE d.patient.id = :patientId " +
+            "AND d.scheduledAt BETWEEN :from AND :to " +
+            "ORDER BY d.scheduledAt DESC")
+    List<DoseEvent> findByPatientIdInWindow(
+            @Param("patientId") UUID patientId,
+            @Param("from") Instant from,
+            @Param("to") Instant to
+    );
+
     @Query("SELECT d FROM DoseEvent d WHERE d.patient.id = :patientId " +
             "AND d.status = 'PENDING' " +
             "AND d.scheduledAt BETWEEN :from AND :to")

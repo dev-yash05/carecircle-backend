@@ -38,7 +38,7 @@ spring:
     hikari:
       maximum-pool-size: 20       # Scale up from 5 to prevent starvation
       minimum-idle: 5             # Match or keep close to max-pool-size for stability
-      connection-timeout: 30000   # 30 seconds
+      connection-timeout: 10000   # 10 seconds (fail fast on pool exhaustion)
       idle-timeout: 600000        # 10 minutes
       max-lifetime: 1200000       # 20 minutes (Forces eviction before DB drops it)
       keepalive-time: 60000       # Checks connection health every 1 minute
@@ -97,6 +97,7 @@ spring:
   rabbitmq:
     host: localhost
     port: 5672
+    connection-timeout: 2000ms
     username: guest             # Default RabbitMQ credentials
     password: guest             # ⚠️ Change in prod
     virtual-host: /

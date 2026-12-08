@@ -130,10 +130,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // tryConsumeAndReturnRemaining() performs a single atomic CAS:
         // it consumes the token AND reads the remaining count in one operation.
         // ConsumptionProbe.getRemainingTokens() is the accurate post-consume value.
-        ConsumptionProbe probe = rateLimitProxyManager
-                .builder()
-                .build(bucketKey, () -> BUCKET_CONFIG)
-                .tryConsumeAndReturnRemaining(1);
+        ConsumptionProbe probe;
+        try {
+            probe = rateLimitProxyManager
+                    .builder()
+                    .build(bucketKey, () -> BUCKET_CONFIG)
+                    .tryConsumeAndReturnRemaining(1);
+        } catch (Exception ex) {
+            // Fail open if Redis is unavailable or times out so API requests aren't blocked
+            log.warn("Rate limiter unavailable for key {} on {}: {}", bucketKey, path, ex.getMessage());
+            filterChain.doFilter(request, response);
+            return;
+        }
 
         if (probe.isConsumed()) {
             response.setHeader("X-RateLimit-Limit",     String.valueOf(CAPACITY));

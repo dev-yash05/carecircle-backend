@@ -80,12 +80,8 @@ public class PatientReportService {
         Instant from = yearMonth.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant to   = yearMonth.atEndOfMonth().atTime(23, 59, 59).toInstant(ZoneOffset.UTC);
 
-        // Fetch data
-        List<DoseEvent> doses = doseEventRepository
-                .findByPatientIdOrderByScheduledAtDesc(patientId, Pageable.unpaged())
-                .stream()
-                .filter(d -> !d.getScheduledAt().isBefore(from) && !d.getScheduledAt().isAfter(to))
-                .toList();
+        // Fetch data bounded to the requested month window
+        List<DoseEvent> doses = doseEventRepository.findByPatientIdInWindow(patientId, from, to);
 
         List<VitalReading> vitals = vitalReadingRepository.findByPatientIdInWindow(patientId, from, to);
 

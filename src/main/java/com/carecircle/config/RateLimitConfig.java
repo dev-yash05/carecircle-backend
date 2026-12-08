@@ -2,7 +2,10 @@ package com.carecircle.config;
 
 import io.github.bucket4j.distributed.ExpirationAfterWriteStrategy;
 import io.github.bucket4j.redis.lettuce.cas.LettuceBasedProxyManager;
+import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
+import io.lettuce.core.SocketOptions;
+import io.lettuce.core.TimeoutOptions;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.codec.ByteArrayCodec;
 import io.lettuce.core.codec.RedisCodec;
@@ -62,7 +65,15 @@ public class RateLimitConfig {
         String redisUri = redisPassword.isEmpty()
                 ? String.format("redis://%s:%d", redisHost, redisPort)
                 : String.format("redis://:%s@%s:%d", redisPassword, redisHost, redisPort);
-        return RedisClient.create(redisUri);
+        RedisClient client = RedisClient.create(redisUri);
+        client.setOptions(ClientOptions.builder()
+                .socketOptions(SocketOptions.builder()
+                        .connectTimeout(Duration.ofSeconds(2))
+                        .build())
+                .timeoutOptions(TimeoutOptions.enabled(Duration.ofSeconds(2)))
+                .build());
+        client.setDefaultTimeout(Duration.ofSeconds(2));
+        return client;
     }
 
     // destroyMethod="close" → connection is closed before the client shuts down.
